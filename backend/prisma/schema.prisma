@@ -1,0 +1,98 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ReviewMode {
+  RU_TO_KO_INPUT
+  RU_TO_KO_CHOICES
+  KO_TO_RU_INPUT
+  KO_TO_RU_CHOICES
+}
+
+model User {
+  id                 String          @id @default(cuid())
+  telegramId         BigInt          @unique @map("telegram_id")
+  username           String?
+  isTelegramUser     Boolean         @default(false) @map("is_telegram_user")
+  remindersEnabled   Boolean         @default(true) @map("reminders_enabled")
+  lastReminderSentAt DateTime?       @map("last_reminder_sent_at")
+  createdAt          DateTime        @default(now()) @map("created_at")
+  words              Word[]
+  wordProgresses     WordProgress[]
+  reviewHistories    ReviewHistory[]
+  reviewSessions     ReviewSession[]
+
+  @@map("users")
+}
+
+model Word {
+  id              String          @id @default(cuid())
+  userId          String          @map("user_id")
+  sourceText      String          @map("source_text")
+  sourceLang      String          @map("source_lang")
+  targetText      String          @map("target_text")
+  targetLang      String          @map("target_lang")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  progressEntries WordProgress[]
+  reviewHistories ReviewHistory[]
+
+  @@index([userId])
+  @@map("words")
+}
+
+model WordProgress {
+  id             String    @id @default(cuid())
+  userId         String    @map("user_id")
+  wordId         String    @map("word_id")
+  box            Int       @default(1)
+  score          Int       @default(0)
+  correctAnswers Int       @default(0) @map("correct_answers")
+  wrongAnswers   Int       @default(0) @map("wrong_answers")
+  lastReview     DateTime? @map("last_review")
+  nextReview     DateTime? @map("next_review")
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  word           Word      @relation(fields: [wordId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, wordId])
+  @@index([userId, box])
+  @@index([nextReview])
+  @@map("word_progress")
+}
+
+model ReviewHistory {
+  id              String         @id @default(cuid())
+  userId          String         @map("user_id")
+  wordId          String         @map("word_id")
+  reviewSessionId String?        @map("review_session_id")
+  wasCorrect      Boolean        @map("was_correct")
+  submittedAnswer String?        @map("submitted_answer")
+  mode            ReviewMode
+  createdAt       DateTime       @default(now()) @map("created_at")
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  word            Word           @relation(fields: [wordId], references: [id], onDelete: Cascade)
+  reviewSession   ReviewSession? @relation(fields: [reviewSessionId], references: [id], onDelete: SetNull)
+
+  @@index([reviewSessionId])
+  @@index([userId, createdAt])
+  @@map("review_history")
+}
+
+model ReviewSession {
+  id              String          @id @default(cuid())
+  userId          String          @map("user_id")
+  mode            ReviewMode
+  startedAt       DateTime        @default(now()) @map("started_at")
+  finishedAt      DateTime?       @map("finished_at")
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reviewHistories ReviewHistory[]
+
+  @@index([userId, startedAt])
+  @@map("review_sessions")
+}
